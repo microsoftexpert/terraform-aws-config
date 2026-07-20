@@ -15,7 +15,7 @@
 - 🎥 **Recording, fully wired.** Creates `aws_config_configuration_recorder` (the keystone) plus everything that is meaningless without it: the delivery channel, recorder status, Config rules, conformance packs, and an optional aggregator.
 - 🔁 **Correct ordering, automatically.** AWS Config requires a delivery channel *before* recording can start, and an active recorder *before* rules and packs evaluate. The module encodes `recorder → delivery channel → status → rules / packs` via `depends_on` so a single `apply` lands in the right sequence.
 - 🌍 **Records everything by default.** The secure baseline records **all** supported resource types **including global resources** (IAM, etc.) — continuous, complete configuration coverage for the audit trail.
-- 🔐 **Encrypted delivery.** Wire `s3_kms_key_arn` from `tf-mod-aws-kms` to enforce a customer-managed CMK over PII-bearing configuration snapshots delivered to S3.
+- 🔐 **Encrypted delivery.** Wire `s3_kms_key_arn` from `terraform-aws-kms` to enforce a customer-managed CMK over PII-bearing configuration snapshots delivered to S3.
 - 🧮 **Rules & packs as data.** `rules` and `conformance_packs` are `map(object(...))` collections rendered with `for_each` — keyed by stable caller strings, with per-item `tags` merged over module tags.
 - 🏢 **Org-wide rollup, optional.** Supply an `aggregator` object for cross-account / cross-region compliance aggregation (explicit account list or whole AWS Organization).
 - 🏷️ **Tags where they're accepted.** `var.tags` flows to the **taggable** Config resources — rules and the aggregator — and merges with provider `default_tags`; the recorder, delivery channel, and conformance packs are not taggable.
@@ -38,17 +38,17 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-config` is a **governance consumer** — it wires together foundation resources (an IAM role, a delivery bucket, a CMK) into the account's compliance recording plane.
+`terraform-aws-config` is a **governance consumer** — it wires together foundation resources (an IAM role, a delivery bucket, a CMK) into the account's compliance recording plane.
 
 ```mermaid
 flowchart LR
- iam["tf-mod-aws-iam-role<br/>Config service role"]
- s3["tf-mod-aws-s3-bucket<br/>delivery bucket + policy"]
- kms["tf-mod-aws-kms<br/>delivery CMK"]
+ iam["terraform-aws-iam-role<br/>Config service role"]
+ s3["terraform-aws-s3-bucket<br/>delivery bucket + policy"]
+ kms["terraform-aws-kms<br/>delivery CMK"]
  sns["SNS topic<br/>(app integration)"]
- cfg["tf-mod-aws-config"]
- hub["tf-mod-aws-security-hub<br/>findings"]
- gd["tf-mod-aws-guardduty"]
+ cfg["terraform-aws-config"]
+ hub["terraform-aws-security-hub<br/>findings"]
+ gd["terraform-aws-guardduty"]
 
  iam -->|"role_arn"| cfg
  s3 -->|"s3_bucket_name"| cfg
@@ -66,7 +66,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-config"]
+ subgraph mod["terraform-aws-config"]
  rec["aws_config_configuration_recorder.this<br/>(keystone)<br/>recording_group + recording_mode"]
  dc["aws_config_delivery_channel.this<br/>S3 + KMS + SNS + snapshot freq"]
  st["aws_config_configuration_recorder_status.this<br/>is_enabled = true"]
@@ -126,14 +126,14 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 
 > ⚠️ **`iam:PassRole` is explicitly required.** The recorder must be handed an IAM role (with the AWS-managed `AWS_ConfigRole` policy, or the service-linked role) so Config can read resource configurations and write to the delivery bucket. Scope this to the recorder role's ARN.
 
-> 🔒 The delivery-bucket grants (`s3:PutObject`, `s3:GetBucketAcl`) are granted **to the Config service principal in the bucket policy** — not to the Terraform identity. They are configured on the bucket (`tf-mod-aws-s3-bucket`), not here.
+> 🔒 The delivery-bucket grants (`s3:PutObject`, `s3:GetBucketAcl`) are granted **to the Config service principal in the bucket policy** — not to the Terraform identity. They are configured on the bucket (`terraform-aws-s3-bucket`), not here.
 
 ---
 
 ## 📋 AWS Prerequisites
 
 - **Service-linked role.** AWS Config uses `AWSServiceRoleForConfig` (auto-created via `iam:CreateServiceLinkedRole`) unless you supply a custom recorder `role_arn`. The role must trust `config.amazonaws.com` and carry the AWS-managed `AWS_ConfigRole` policy (or equivalent least-privilege policy).
-- **Delivery S3 bucket (mandatory).** Config requires an S3 bucket for the delivery channel, with a bucket policy granting `config.amazonaws.com` `s3:PutObject` (with the `bucket-owner-full-control` ACL condition) and `s3:GetBucketAcl`. Wire `s3_bucket_name` from `tf-mod-aws-s3-bucket`. The bucket should live in the **same Region** as the recorder. See [Permissions for the Amazon S3 bucket](https://docs.aws.amazon.com/config/latest/developerguide/s3-bucket-policy.html).
+- **Delivery S3 bucket (mandatory).** Config requires an S3 bucket for the delivery channel, with a bucket policy granting `config.amazonaws.com` `s3:PutObject` (with the `bucket-owner-full-control` ACL condition) and `s3:GetBucketAcl`. Wire `s3_bucket_name` from `terraform-aws-s3-bucket`. The bucket should live in the **same Region** as the recorder. See [Permissions for the Amazon S3 bucket](https://docs.aws.amazon.com/config/latest/developerguide/s3-bucket-policy.html).
 - **One recorder per Region (hard limit).** AWS Config allows exactly **one configuration recorder per account per Region**. Instantiating this module twice in the same account+Region fails on the second recorder — design accordingly.
 - **Recorder before rules.** Config rules and conformance packs require recording to be active; the module orders `recorder → delivery channel → status → rules / packs`.
 - **Aggregator (optional).** Organization aggregation requires AWS Organizations with all-features enabled and a delegated administrator (or the management account), plus an IAM role Config can assume to read Organization details.
@@ -149,7 +149,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-config/
+terraform-aws-config/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name → role/recording → delivery → status → rules → packs → aggregator → tags
 ├── main.tf # recorder (this) → delivery channel → status → rules / packs / aggregator
@@ -166,11 +166,11 @@ Smallest secure call — continuous recording of everything, KMS-encrypted deliv
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
-  role_arn       = module.config_role.arn  # from tf-mod-aws-iam-role (trusts config.amazonaws.com)
-  s3_bucket_name = module.config_bucket.id # from tf-mod-aws-s3-bucket (with Config bucket policy)
-  s3_kms_key_arn = module.config_kms.arn   # from tf-mod-aws-kms — CMK over PII config data
+  role_arn       = module.config_role.arn  # from terraform-aws-iam-role (trusts config.amazonaws.com)
+  s3_bucket_name = module.config_bucket.id # from terraform-aws-s3-bucket (with Config bucket policy)
+  s3_kms_key_arn = module.config_kms.arn   # from terraform-aws-kms — CMK over PII config data
 
   # Secure defaults already on: record all + global resources, recording started,
   # 24h snapshot delivery. No further input needed for the baseline.
@@ -190,12 +190,12 @@ module "config" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` (or the service-linked role) |
-| `s3_bucket_name` | `string` (bucket id) | `tf-mod-aws-s3-bucket` (with the Config bucket policy) |
-| `s3_kms_key_arn` | `string` (KMS key ARN) | `tf-mod-aws-kms` |
+| `role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` (or the service-linked role) |
+| `s3_bucket_name` | `string` (bucket id) | `terraform-aws-s3-bucket` (with the Config bucket policy) |
+| `s3_kms_key_arn` | `string` (KMS key ARN) | `terraform-aws-kms` |
 | `sns_topic_arn` | `string` (SNS topic ARN) | app-integration / SNS module |
 | `rules[*].source.source_identifier` (custom Lambda) | `string` (Lambda ARN) | custom-rule Lambda module |
-| `aggregator.organization_aggregation_source.role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
+| `aggregator.organization_aggregation_source.role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
 
 ### Emits
 
@@ -226,7 +226,7 @@ module "config" {
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -241,12 +241,12 @@ module "config" {
 
 ```hcl
 module "config_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/config-delivery"
 }
 
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -265,7 +265,7 @@ provider "aws" {
 }
 
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -285,7 +285,7 @@ module "config" {
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -374,7 +374,7 @@ rules = {
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -409,7 +409,7 @@ conformance_packs = {
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -458,7 +458,7 @@ recording_mode = {
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn           = module.config_role.arn
   s3_bucket_name     = module.config_bucket.id
@@ -474,7 +474,7 @@ module "config" {
 
 ```hcl
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -513,13 +513,13 @@ aggregator = {
 ```hcl
 # Customer-managed CMK for the delivery bucket and Config delivery
 module "config_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/config"
 }
 
 # Secure delivery bucket (SSE-KMS, public access blocked) with the Config bucket policy
 module "config_bucket" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-s3-bucket?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-s3-bucket?ref=v1.0.0"
   bucket      = "casey-aws-config-delivery"
   kms_key_arn = module.config_kms.arn
   #... attach the config.amazonaws.com bucket policy (s3:PutObject + s3:GetBucketAcl)
@@ -527,7 +527,7 @@ module "config_bucket" {
 
 # IAM role Config assumes (trusts config.amazonaws.com, AWS_ConfigRole managed policy)
 module "config_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-config-recorder"
 
   assume_role_policy = jsonencode({
@@ -543,7 +543,7 @@ module "config_role" {
 
 # This module — recorder + channel + status + rules
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 
   role_arn       = module.config_role.arn
   s3_bucket_name = module.config_bucket.id
@@ -632,7 +632,7 @@ Secure-by-default posture and every opt-out, explicitly:
 > The module bakes in *recording posture* (record everything, start recording, encrypted delivery) but deliberately leaves **which compliance rules** to the caller — rule selection is a policy decision owned by the security/compliance team. Examples 4–7 provide an CIS-aligned starting set.
 
 Other principles:
-- **One composite, one keystone.** The recorder owns only the resources meaningless without it (channel, status, rules, packs, aggregator). The delivery **bucket** and **IAM role** are deliberately out of scope (referenced by name/ARN) — shared, long-lived governance resources owned by `tf-mod-aws-s3-bucket` and `tf-mod-aws-iam-role` — keeping blast radius to the Config service plane.
+- **One composite, one keystone.** The recorder owns only the resources meaningless without it (channel, status, rules, packs, aggregator). The delivery **bucket** and **IAM role** are deliberately out of scope (referenced by name/ARN) — shared, long-lived governance resources owned by `terraform-aws-s3-bucket` and `terraform-aws-iam-role` — keeping blast radius to the Config service plane.
 - **`for_each`, never `count`,** for `rules` and `conformance_packs` — keyed by stable caller strings so reorders don't churn the plan.
 - **Primary outputs `id` + `arn`**, plus per-collection ARN maps and `tags_all`.
 
@@ -709,7 +709,7 @@ arn = null # no aggregator configured; recorder exposes no ARN
 - [Creating AWS Config Custom Policy Rules (Guard)](https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_develop-rules_cfn-guard.html)
 - [List of AWS Config Managed Rules](https://docs.aws.amazon.com/config/latest/developerguide/managed-rules-by-aws-config.html)
 - Terraform: [`aws_config_configuration_recorder`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/config_configuration_recorder) · [`aws_config_delivery_channel`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/config_delivery_channel) · [`aws_config_config_rule`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/config_config_rule) · [`aws_config_conformance_pack`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/config_conformance_pack) · [`aws_config_configuration_aggregator`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/config_configuration_aggregator)
-- Sibling modules: `tf-mod-aws-iam-role`, `tf-mod-aws-s3-bucket`, `tf-mod-aws-kms`, `tf-mod-aws-security-hub`, `tf-mod-aws-guardduty`
+- Sibling modules: `terraform-aws-iam-role`, `terraform-aws-s3-bucket`, `terraform-aws-kms`, `terraform-aws-security-hub`, `terraform-aws-guardduty`
 - Module internals: `SCOPE.md`
 
 ---

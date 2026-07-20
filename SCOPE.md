@@ -1,4 +1,4 @@
-# tf-mod-aws-config — SCOPE
+# terraform-aws-config — SCOPE
 
 Composite module for AWS Config: the configuration recorder, its delivery channel, recorder
 status, Config rules, an optional conformance pack, and an optional cross-account/region
@@ -24,9 +24,9 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `arn`/`name`, never created here:
 
-- Delivery S3 bucket (with the Config bucket policy) — `s3_bucket_name` (from `tf-mod-aws-s3-bucket`)
-- KMS CMK encrypting the delivery bucket — `kms_key_arn` (from `tf-mod-aws-kms`)
-- Config service IAM role / SLR — `role_arn` (from `tf-mod-aws-iam-role`) or the SLR
+- Delivery S3 bucket (with the Config bucket policy) — `s3_bucket_name` (from `terraform-aws-s3-bucket`)
+- KMS CMK encrypting the delivery bucket — `kms_key_arn` (from `terraform-aws-kms`)
+- Config service IAM role / SLR — `role_arn` (from `terraform-aws-iam-role`) or the SLR
 - SNS topic for delivery notifications — `sns_topic_arn` (app integration module)
 - Lambda functions backing custom Config rules — by `arn`
 
@@ -34,9 +34,9 @@ Referenced by `arn`/`name`, never created here:
 
 | Input | Type | Source module |
 |---|---|---|
-| `s3_bucket_name` | `string` (bucket id) | `tf-mod-aws-s3-bucket` |
-| `s3_kms_key_arn` | `string` (KMS key ARN) | `tf-mod-aws-kms` |
-| `role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` (or use the SLR) |
+| `s3_bucket_name` | `string` (bucket id) | `terraform-aws-s3-bucket` |
+| `s3_kms_key_arn` | `string` (KMS key ARN) | `terraform-aws-kms` |
+| `role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` (or use the SLR) |
 | `sns_topic_arn` | `string` (SNS topic ARN) | app integration module |
 | `rules[*].source.lambda_arn` | `string` (Lambda ARN) | custom-rule Lambda module |
 
@@ -67,7 +67,7 @@ managed `AWS_ConfigRole` policy (or the SLR) to read resource configurations.
 - **Delivery S3 bucket (mandatory):** Config requires an S3 bucket for the delivery channel,
   with a bucket policy granting `config.amazonaws.com` `s3:PutObject` (with the
   `bucket-owner-full-control` ACL condition) and `s3:GetBucketAcl`. Wire `s3_bucket_name` from
-  `tf-mod-aws-s3-bucket`. See docs.aws.amazon.com/config/latest/developerguide/s3-bucket-policy.html.
+  `terraform-aws-s3-bucket`. See docs.aws.amazon.com/config/latest/developerguide/s3-bucket-policy.html.
 - **One recorder per Region:** AWS Config allows exactly **one configuration recorder per
   account per Region**. Creating a second in the same Region fails — design accordingly.
 - **Recorder before rules:** Config rules and conformance packs require recording to be active;
@@ -127,7 +127,7 @@ managed `AWS_ConfigRole` policy (or the SLR) to read resource configurations.
   aggregator so a single call yields continuous recording **and** compliance evaluation,
   correctly ordered.
 - The delivery S3 bucket and recorder IAM role are deliberately **out of scope** (referenced by
-  name/ARN) — they are shared, long-lived governance resources owned by `tf-mod-aws-s3-bucket`
-  and `tf-mod-aws-iam-role`, keeping this module's blast radius to the Config service plane.
+  name/ARN) — they are shared, long-lived governance resources owned by `terraform-aws-s3-bucket`
+  and `terraform-aws-iam-role`, keeping this module's blast radius to the Config service plane.
 - Rules, conformance packs, and the aggregator are **optional** (`map(object(...))` / nullable)
   and rendered via `for_each` / `dynamic` blocks.
